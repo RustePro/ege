@@ -9,10 +9,10 @@
 Если доступно только окно Python с приглашением `>>>` и есть Wi-Fi, введи одну строку:
 
 ```python
-from urllib.request import*;exec(urlopen('https://raw.githubusercontent.com/RustePro/ege/v2/ege.py').read())
+from urllib.request import*;exec(urlopen('https://clck.ru/3Xa6Mg').read())
 ```
 
-Скрипт загрузится в память и откроет меню. Интернет нужен только при таком запуске. Для автономного запуска заранее сохрани [файл ege.py](https://raw.githubusercontent.com/RustePro/ege/v2/ege.py).
+Скрипт загрузится в память и откроет меню. Интернет нужен только при таком запуске. Короткая ссылка ведёт на [файл ege.py версии v2](https://raw.githubusercontent.com/RustePro/ege/v2/ege.py). Для автономного запуска заранее сохрани этот файл.
 
 ## Что умеет
 
