@@ -6,9 +6,11 @@ from collections import Counter
 from functools import lru_cache
 from itertools import permutations, product
 from math import inf
+import os
 from pathlib import Path
 import re
 import sys
+from textwrap import fill
 
 
 GUIDES = {
@@ -122,8 +124,15 @@ GUIDES = {
 }
 
 
+class BackToMenu(Exception):
+    """Return from an input prompt to the main menu."""
+
+
 def ask(prompt):
-    return input(prompt + " > ").strip()
+    answer = input(prompt + " > ").strip()
+    if answer.lower() in {"/menu", "/меню"}:
+        raise BackToMenu
+    return answer
 
 
 def integer(prompt, minimum=None, maximum=None):
@@ -811,35 +820,131 @@ SOLVERS = {
     25: number_mask,
 }
 
+SECTIONS = (
+    (1, 5, "Графы, логика и двоичные коды"),
+    (6, 10, "Исполнители, медиа и таблицы"),
+    (11, 16, "Кодирование, IP и системы счисления"),
+    (17, 18, "Файлы с числами и задачи по клеткам"),
+    (19, 23, "Игры, процессы и программы исполнителя"),
+    (24, 27, "Строки, маски и большие файлы"),
+)
+
+
+def accent(text):
+    color = sys.stdout.isatty() and (os.name != "nt" or os.environ.get("WT_SESSION"))
+    return "\033[1;36m" + text + "\033[0m" if color else text
+
+
+def heading(text):
+    print("\n" + accent(text))
+    print("─" * 62)
+
+
+def show_home():
+    heading("ЕГЭ ПО ИНФОРМАТИКЕ")
+    print("  Введи номер задания или найди его по теме.")
+    for first, last, title in SECTIONS:
+        print("  {:>2}–{:<2}   {}".format(first, last, title))
+    print("─" * 62)
+    print("  [?] Все задания         [*] Только калькуляторы")
+    print("  [/] Поиск по теме       [demo] Пример с графом")
+    print("  [0] Выход")
+
+
+def show_catalog(numbers):
+    selected = set(numbers)
+    for first, last, name in SECTIONS:
+        group = [number for number in range(first, last + 1) if number in selected]
+        if not group:
+            continue
+        print("\n  " + accent(name))
+        for number in group:
+            mode = "калькулятор + инструкция" if number in SOLVERS else "инструкция"
+            print("  {:>2}  {:<34}  {}".format(number, GUIDES[number][0], mode))
+    print("\nВведи номер задания или /menu для главного меню.")
+
+
+def search_catalog(query):
+    words = query.lower().replace("ё", "е").split()
+    if not words:
+        show_home()
+        return
+    found = []
+    for number, (title, guide) in GUIDES.items():
+        haystack = (title + " " + guide).lower().replace("ё", "е")
+        if all(word in haystack for word in words):
+            found.append(number)
+    if found:
+        heading("Найдено заданий · {}".format(len(found)))
+        show_catalog(found)
+    else:
+        print("По этой теме ничего не найдено. Попробуй другое слово или введи ?.")
+
+
+def open_task(number):
+    title, guide = GUIDES[number]
+    heading("№{} · {}".format(number, title))
+    print(fill(guide, width=69))
+    solver = SOLVERS.get(number)
+    if not solver:
+        print("\nДля этого номера доступна инструкция. Введи другой номер или /menu.")
+        return
+    print("\n  Enter  Открыть калькулятор      0  Назад")
+    if number == 1:
+        print("   demo  Посмотреть пример")
+    while True:
+        action = ask("Действие").lower()
+        if action == "0":
+            return
+        if action in {"", "1", "*"}:
+            break
+        if action in {"demo", "пример"} and number == 1:
+            graph_demo()
+        else:
+            print("Нажми Enter для запуска или введи 0 для возврата.")
+    heading("Калькулятор №{}".format(number))
+    print("Во время ввода /menu возвращает в главное меню.\n")
+    solver()
+    print("\nВведи номер другого задания или /menu для главного меню.")
+
 
 def main():
-    print("ЕГЭ по информатике · офлайн-тренажёр")
-    print("Введи номер задания. Список — ?, пример с графом — demo, выход — 0.")
+    show_home()
     while True:
         try:
-            command = ask("\nНомер задания").lower()
+            command = ask("\nВыбор").lower()
             if command in {"0", "выход"}:
                 return
+            if not command or command in {"меню", "menu"}:
+                show_home()
+                continue
             if command in {"?", "список"}:
-                for number, (title, _) in GUIDES.items():
-                    print("{:2}. {}{}".format(number, title, " [калькулятор]" if number in SOLVERS else ""))
+                heading("Все 27 заданий")
+                show_catalog(GUIDES)
+                continue
+            if command in {"*", "калькуляторы"}:
+                heading("Задания с калькуляторами")
+                show_catalog(SOLVERS)
+                continue
+            if command.startswith("/"):
+                query = command[1:].strip() or ask("Тема или ключевое слово, например маска")
+                search_catalog(query)
                 continue
             if command in {"demo", "пример"}:
+                heading("Пример · граф и таблица дорог")
                 graph_demo()
                 continue
             if not command.isdecimal() or int(command) not in GUIDES:
-                print("Введи номер от 1 до 27 или ? для списка.")
+                print("Введи номер от 1 до 27, ? для списка или / для поиска.")
                 continue
-            number = int(command)
-            title, guide = GUIDES[number]
-            print("\n№{} · {}\n{}".format(number, title, guide))
-            solver = SOLVERS.get(number)
-            if solver and ask("Открыть калькулятор? Enter — да, 0 — меню") != "0":
-                solver()
+            open_task(int(command))
+        except BackToMenu:
+            show_home()
         except EOFError:
             return
         except KeyboardInterrupt:
-            print("\nВвод прерван. Для выхода из программы введи 0.")
+            print("\nВвод прерван.")
+            show_home()
         except (ValueError, OSError, SyntaxError, RecursionError) as exc:
             print("Проверь ввод. {}".format(exc))
 
